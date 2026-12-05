@@ -168,10 +168,10 @@
     const map = S.map, empty = { type: 'FeatureCollection', features: [] };
     if (!map.hasImage('arrow')) map.addImage('arrow', arrowImage(S.theme === 'dark' ? '#cfe6ff' : '#1b4965'));
     ['stations', 'fires', 'winds', 'cone', 'cone-fires', 'districts'].forEach(id => { if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: empty }); });
-    addSurfaceLayer();
     map.addLayer({ id: 'districts-fill', type: 'fill', source: 'districts', paint: { 'fill-color': ['get', 'col'], 'fill-opacity': 0.5 } });
     map.addLayer({ id: 'districts-line', type: 'line', source: 'districts', paint: { 'line-color': S.theme === 'dark' ? 'rgba(255,255,255,.55)' : 'rgba(20,30,45,.55)', 'line-width': 0.8 } });
 
+    try { addSurfaceLayer(); } catch (e) { /* the surface is optional; never block the other layers */ }
     map.addLayer({ id: 'cone-fill', type: 'fill', source: 'cone', paint: { 'fill-color': '#ff7a1a', 'fill-opacity': 0.16 } });
     map.addLayer({ id: 'cone-line', type: 'line', source: 'cone', paint: { 'line-color': '#ff7a1a', 'line-width': 1.6, 'line-dasharray': [2, 2] } });
     map.addLayer({
@@ -237,7 +237,7 @@
     try { url = surfaceDataUrl(); } catch (e) { url = null; }
     if (!url) return;
     if (!map.getSource('surface')) map.addSource('surface', { type: 'image', url, coordinates: surfaceCoords() });
-    if (!map.getLayer('surface-raster')) map.addLayer({ id: 'surface-raster', type: 'raster', source: 'surface', paint: { 'raster-opacity': 0.82, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } }, 'cone-fill');
+    if (!map.getLayer('surface-raster')) map.addLayer({ id: 'surface-raster', type: 'raster', source: 'surface', paint: { 'raster-opacity': 0.82, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } }, map.getLayer('districts-fill') ? 'districts-fill' : undefined);
   }
 
   function districtCollection() {
