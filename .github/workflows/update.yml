@@ -1,5 +1,5 @@
 # Example hourly workflow. If you already have your own update.yml, do NOT replace it:
-# just add the "Build sensor layer" step (shown below) after your main pipeline step.
+# just add the "Build sensor layer" and "Build surface and exposure" steps (shown below) after your main pipeline step.
 name: Update data
 on:
   schedule:
@@ -28,6 +28,9 @@ jobs:
         run: python scripts/build_stations.py
         env:
           OPENAQ_API_KEY: ${{ secrets.OPENAQ_API_KEY }}
+      - name: Build surface and exposure
+        continue-on-error: true
+        run: python scripts/build_surface.py
       - name: Commit data
         run: |
           git config user.name "smogwatch-bot"
