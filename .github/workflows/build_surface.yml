@@ -1,0 +1,31 @@
+# Runs after "Update data" finishes and builds the PM2.5 surface and district exposure files.
+# Separate from update.yml on purpose, so your own pipeline file stays untouched.
+name: Build surface and exposure
+on:
+  workflow_run:
+    workflows: ["Update data"]
+    types: [completed]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: build-surface
+  cancel-in-progress: false
+jobs:
+  surface:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install numpy scipy
+      - run: python scripts/build_surface.py
+      - name: Commit surface files
+        run: |
+          git config user.name "smogwatch-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add docs/data/surface.json docs/data/districts_aqi.json
+          git diff --staged --quiet || (git commit -m "surface update" && git pull --rebase && git push)
