@@ -92,6 +92,13 @@
 
     rk_filter: 'Search a city', rk_worst: 'Highest', rk_clean: 'Lowest', rk_avg: 'Average AQI',
     rk_none: 'No cities match.', rk_title: 'City ranking (AQI)',
+    ly_surface: 'PM2.5 map', ly_districts: 'Districts', tab_expo: 'Exposure',
+    ex_title: 'People breathing unhealthy air', ex_of: 'of {t} people in Punjab', ex_now: 'right now (AQI 151 or higher)',
+    ex_bands: 'Population by air quality', ex_top: 'Districts with most people exposed',
+    ex_pop: 'Population', ex_exposed: 'Exposed', ex_none: 'The surface and district layers have not been built yet. They appear after the next hourly update once the static layers are installed.',
+    ex_method: 'How this is made', ex_method_txt: 'The map is an inverse-distance interpolation of PM2.5 from sensors and cities (model-only cities count less). Population is WorldPop 2020, a modelled estimate. Each 2.5 km cell is given an AQI band and its people are added up by district.',
+    ex_cv: 'Leave-one-out check: typical error {rmse} µg/m³ across {n} points.', ex_lowconf: 'Faded areas are far from any real measurement and less certain.',
+    ex_dist_lowconf: 'Low confidence: few nearby measurements.',
 
     tl_play: 'Play the last 7 days', tl_pause: 'Pause', tl_now: 'Now', tl_back: 'Back to now',
     tl_replay: 'Replay (model estimate)', tl_forecast: 'Forecast (model)', tl_live: 'Live',
@@ -208,6 +215,13 @@
 
     rk_filter: 'شہر تلاش کریں', rk_worst: 'سب سے زیادہ', rk_clean: 'سب سے کم', rk_avg: 'اوسط اے کیو آئی',
     rk_none: 'کوئی شہر نہیں ملا۔', rk_title: 'شہروں کی درجہ بندی (اے کیو آئی)',
+    ly_surface: 'پی ایم 2.5 نقشہ', ly_districts: 'اضلاع', tab_expo: 'اثر',
+    ex_title: 'غیر صحت بخش ہوا میں سانس لینے والے لوگ', ex_of: 'پنجاب کے {t} افراد میں سے', ex_now: 'اس وقت (اے کیو آئی 151 یا زیادہ)',
+    ex_bands: 'ہوا کے معیار کے لحاظ سے آبادی', ex_top: 'سب سے زیادہ متاثرہ اضلاع',
+    ex_pop: 'آبادی', ex_exposed: 'متاثرہ', ex_none: 'سطحی نقشہ اور اضلاع کی تہیں ابھی تیار نہیں ہوئیں۔ مستقل تہیں نصب ہونے کے بعد اگلی گھنٹہ وار تازہ کاری میں نظر آئیں گی۔',
+    ex_method: 'یہ کیسے بنتا ہے', ex_method_txt: 'نقشہ سینسروں اور شہروں کے پی ایم 2.5 سے فاصلے کے لحاظ سے اندازہ لگا کر بنتا ہے (صرف ماڈل والے شہروں کا وزن کم ہے)۔ آبادی ورلڈ پاپ 2020 کا ماڈل اندازہ ہے۔ ہر 2.5 کلومیٹر خانے کو اے کیو آئی درجہ دے کر ضلع وار افراد جمع کیے جاتے ہیں۔',
+    ex_cv: 'ایک ایک نکال کر جانچ: {n} نکات پر عمومی غلطی {rmse} µg/m³۔', ex_lowconf: 'دھندلے علاقے حقیقی پیمائش سے دور ہیں اور کم یقینی ہیں۔',
+    ex_dist_lowconf: 'کم اعتماد: قریب پیمائشیں کم ہیں۔',
 
     tl_play: 'پچھلے 7 دن چلائیں', tl_pause: 'روکیں', tl_now: 'ابھی', tl_back: 'ابھی پر واپس',
     tl_replay: 'ری پلے (ماڈل کا اندازہ)', tl_forecast: 'پیش گوئی (ماڈل)', tl_live: 'تازہ',

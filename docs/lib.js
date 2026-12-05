@@ -220,10 +220,110 @@
       ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   }
 
+  /* ---------- interpolated PM2.5 surface (from surface.json) ---------- */
+  function b64ToBytes(s) {
+    if (typeof atob === 'function') {
+      const bin = atob(s), out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    }
+    return new Uint8Array(Buffer.from(s, 'base64'));
+  }
+
+  /* surface.json -> {pm: Float32Array (NaN = no data), conf: Uint8Array 0..2, nx, ny, west, south, east, north, step}.
+     Rows run north to south, like the file. */
+  function decodeSurface(s) {
+    if (!s || !s.pm || !s.conf || !s.nx || !s.ny || !Array.isArray(s.bbox)) return null;
+    const pb = b64ToBytes(s.pm), cb = b64ToBytes(s.conf), n = s.nx * s.ny;
+    if (pb.length !== n * 2 || cb.length !== n) return null;
+    const pm = new Float32Array(n), scale = s.scale || 10;
+    for (let i = 0; i < n; i++) {
+      const v = pb[2 * i] | (pb[2 * i + 1] << 8);
+      pm[i] = v === 65535 ? NaN : v / scale;
+    }
+    return { pm, conf: cb, nx: s.nx, ny: s.ny, west: s.bbox[0], south: s.bbox[1], east: s.bbox[2], north: s.bbox[3], step: s.step };
+  }
+
+  function mercY(lat) { return Math.log(Math.tan(Math.PI / 4 + rad(lat) / 2)); }
+  function invMercY(y) { return deg(2 * Math.atan(Math.exp(y)) - Math.PI / 2); }
+
+  /* Bilinear value at a point, using only cells that have data. Returns {v, c} or null. */
+  function sampleGrid(g, lon, lat) {
+    const fx = (lon - g.west) / g.step - 0.5, fy = (g.north - lat) / g.step - 0.5;
+    const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0;
+    let sum = 0, wsum = 0;
+    for (let dy = 0; dy < 2; dy++) {
+      for (let dx = 0; dx < 2; dx++) {
+        const x = x0 + dx, y = y0 + dy;
+        if (x < 0 || y < 0 || x >= g.nx || y >= g.ny) continue;
+        const v = g.pm[y * g.nx + x];
+        if (v !== v) continue;
+        const w = (dx ? tx : 1 - tx) * (dy ? ty : 1 - ty);
+        sum += v * w; wsum += w;
+      }
+    }
+    if (wsum < 0.25) return null;
+    const cx = clamp(Math.round(fx), 0, g.nx - 1), cy = clamp(Math.round(fy), 0, g.ny - 1);
+    return { v: sum / wsum, c: g.conf[cy * g.nx + cx] };
+  }
+
+  function hexToRgb(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
+
+  /* Image height (px) for a given width so the picture lines up with the Web-Mercator map. */
+  function surfaceHeight(g, width) {
+    return Math.round(width * (mercY(g.north) - mercY(g.south)) / rad(g.east - g.west));
+  }
+
+  /* RGBA pixels coloured by AQI band; low-confidence areas (far from real measurements) are drawn fainter. */
+  function renderSurface(g, W, H, alphas) {
+    const a = alphas || [60, 115, 165], out = new Uint8ClampedArray(W * H * 4);
+    const my0 = mercY(g.north), my1 = mercY(g.south), rgb = BANDS.map(b => hexToRgb(b.color));
+    for (let y = 0; y < H; y++) {
+      const lat = invMercY(my0 - (y + 0.5) / H * (my0 - my1));
+      for (let x = 0; x < W; x++) {
+        const s = sampleGrid(g, g.west + (x + 0.5) / W * (g.east - g.west), lat);
+        if (!s) continue;
+        const bi = bandIndex(pm25ToAqi(s.v));
+        if (bi < 0) continue;
+        const o = (y * W + x) * 4, c = rgb[bi];
+        out[o] = c[0]; out[o + 1] = c[1]; out[o + 2] = c[2]; out[o + 3] = a[s.c] || a[0];
+      }
+    }
+    return { data: out, width: W, height: H };
+  }
+
+  function polygonsOf(geom) {
+    if (!geom) return [];
+    return geom.type === 'Polygon' ? [geom.coordinates] : geom.type === 'MultiPolygon' ? geom.coordinates : [];
+  }
+
+  function geometryBBox(geom) {
+    let w = 180, s = 90, e = -180, n = -90;
+    polygonsOf(geom).forEach(poly => poly[0].forEach(p => {
+      w = Math.min(w, p[0]); e = Math.max(e, p[0]); s = Math.min(s, p[1]); n = Math.max(n, p[1]);
+    }));
+    return w > e ? null : [w, s, e, n];
+  }
+
+  /* ---------- people exposed (from districts_aqi.json) ---------- */
+  function exposureSummary(stats) {
+    if (!stats || !stats.punjab || !Array.isArray(stats.punjab.bands)) return null;
+    const bands = stats.punjab.bands, covered = bands.reduce((a, b) => a + b, 0);
+    const unhealthy = (bands[3] || 0) + (bands[4] || 0) + (bands[5] || 0);
+    return { total: stats.punjab.population || covered, covered, bands, unhealthy, share: covered > 0 ? unhealthy / covered : 0 };
+  }
+
+  function topExposed(stats, n = 10) {
+    return ((stats && stats.districts) || []).filter(d => isNum(d.aqi)).slice()
+      .sort((a, b) => b.exposed - a.exposed || b.aqi - a.aqi).slice(0, n);
+  }
+
   return {
     BANDS, NO_DATA, isNum, clamp, pm25ToAqi, bandIndex, bandOf, aqiColor, aqiTextColor, gaugeFraction,
     destination, distBearing, angleDiff, coneFeature, firesInCone, compass, smogReasons,
     cleanestWindow, sparkPath, trendDir, median, nearbyStations, modelVsSensors,
-    buildTimeline, buildSeries, ageMinutesPk, ageMinutesUtc, escapeHtml
+    buildTimeline, buildSeries, ageMinutesPk, ageMinutesUtc, escapeHtml,
+    b64ToBytes, decodeSurface, mercY, invMercY, sampleGrid, surfaceHeight, renderSurface,
+    polygonsOf, geometryBBox, exposureSummary, topExposed
   };
 });

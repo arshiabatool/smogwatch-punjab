@@ -242,3 +242,21 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* exposure tab */
+.ex-hero { text-align: center; }
+.ex-hero .big { font-size: 40px; font-weight: 800; line-height: 1.1; margin: 4px 0 6px; }
+.ex-bands { display: grid; gap: 6px; }
+.ex-row { display: grid; grid-template-columns: 12px 96px 1fr 52px; align-items: center; gap: 8px; font-size: 12.5px; }
+.ex-row i { width: 10px; height: 10px; border-radius: 3px; }
+.ex-row .bar { height: 8px; border-radius: 6px; background: var(--chip); overflow: hidden; direction: ltr; }
+.ex-row .bar b { display: block; height: 100%; border-radius: 6px; }
+.ex-row .v { text-align: end; color: var(--muted); }
+.ex-d { display: grid; grid-template-columns: 24px 1fr 56px 48px; align-items: center; gap: 10px; padding: 8px; border-radius: 12px; cursor: pointer; }
+.ex-d:hover { background: var(--chip); }
+.ex-d .n { color: var(--muted); font-size: 12px; text-align: center; }
+.ex-d .nm { font-weight: 600; font-size: 14px; min-width: 0; }
+.ex-d .pm { color: var(--muted); font-size: 12.5px; text-align: end; }
+.ex-d .a { text-align: center; font-weight: 800; padding: 3px 0; border-radius: 9px; font-size: 14px; }
+.chip[hidden] { display: none; }
+.ex-hero .big, .ex-row .v, .ex-d .pm { direction: ltr; unicode-bidi: isolate; }

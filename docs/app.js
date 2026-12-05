@@ -16,9 +16,9 @@
 
   const S = {
     lang: 'en', theme: 'dark', city: 'Lahore', tab: 'now',
-    latest: null, history: null, fireList: [], forecast: null, stationList: [],
+    latest: null, history: null, fireList: [], forecast: null, stationList: [], surface: null, distGeo: null, distStats: null, surfaceUrl: null,
     timeline: null, series: null, tIdx: 0, playing: false, timer: null, replayToastShown: false,
-    layers: { cities: true, sensors: true, fires: true, wind: true, cone: false },
+    layers: { cities: true, sensors: true, fires: true, wind: true, cone: false, surface: true, districts: false },
     map: null, mapReady: false, styleFallback: false, markers: {}, charts: {}, rkFilter: '', booted: false
   };
 
@@ -109,6 +109,12 @@
     S.stationList = ((stations && stations.stations) || []).filter(s => L.isNum(s.lat) && L.isNum(s.lon) && L.isNum(s.pm25));
     S.timeline = L.buildTimeline(S.history);
     S.series = L.buildSeries(S.history);
+    const [surf, dstats] = await Promise.all([getJSON('surface.json', true), getJSON('districts_aqi.json', true)]);
+    S.surface = surf ? L.decodeSurface(surf) : null;
+    S.surfaceMeta = surf || null;
+    S.distStats = dstats && Array.isArray(dstats.districts) ? dstats : null;
+    if (!S.distGeo && S.distStats) S.distGeo = await getJSON('districts.geojson', true);
+    S.surfaceUrl = null;
   }
 
   /* ---------- map ---------- */
@@ -128,9 +134,13 @@
       if (!S.mapReady && !S.styleFallback && S.theme === 'dark') { S.styleFallback = true; map.setStyle(STYLES.light); }
     });
     map.on('click', e => {
-      if (!S.mapReady || !map.getLayer('stations') || !S.layers.sensors) return;
+      if (!S.mapReady || !map.getLayer('stations')) return;
       const f = map.queryRenderedFeatures(e.point, { layers: ['stations'] })[0];
-      if (f) showStationPopup(f, e.lngLat);
+      if (f) { showStationPopup(f, e.lngLat); return; }
+      if (S.layers.districts && map.getLayer('districts-fill')) {
+        const d = map.queryRenderedFeatures(e.point, { layers: ['districts-fill'] })[0];
+        if (d) showDistrictPopup(d, e.lngLat);
+      }
     });
     map.on('mousemove', e => {
       if (!S.mapReady || !map.getLayer('stations')) return;
@@ -157,7 +167,10 @@
   function onStyleLoad() {
     const map = S.map, empty = { type: 'FeatureCollection', features: [] };
     if (!map.hasImage('arrow')) map.addImage('arrow', arrowImage(S.theme === 'dark' ? '#cfe6ff' : '#1b4965'));
-    ['stations', 'fires', 'winds', 'cone', 'cone-fires'].forEach(id => { if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: empty }); });
+    ['stations', 'fires', 'winds', 'cone', 'cone-fires', 'districts'].forEach(id => { if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: empty }); });
+    addSurfaceLayer();
+    map.addLayer({ id: 'districts-fill', type: 'fill', source: 'districts', paint: { 'fill-color': ['get', 'col'], 'fill-opacity': 0.5 } });
+    map.addLayer({ id: 'districts-line', type: 'line', source: 'districts', paint: { 'line-color': S.theme === 'dark' ? 'rgba(255,255,255,.55)' : 'rgba(20,30,45,.55)', 'line-width': 0.8 } });
 
     map.addLayer({ id: 'cone-fill', type: 'fill', source: 'cone', paint: { 'fill-color': '#ff7a1a', 'fill-opacity': 0.16 } });
     map.addLayer({ id: 'cone-line', type: 'line', source: 'cone', paint: { 'line-color': '#ff7a1a', 'line-width': 1.6, 'line-dasharray': [2, 2] } });
@@ -186,8 +199,96 @@
     applyLayerVisibility();
   }
 
+  /* ---------- interpolated surface and districts ---------- */
+  function surfaceDataUrl() {
+    if (S.surfaceUrl) return S.surfaceUrl;
+    const g = S.surface; if (!g) return null;
+    const W = 620, H = L.surfaceHeight(g, W), img = L.renderSurface(g, W, H);
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d');
+    ctx.putImageData(new ImageData(img.data, W, H), 0, 0);
+    if (S.distGeo && S.distGeo.features && S.distGeo.features.length) {
+      /* keep only the part of the surface inside Punjab */
+      const m = document.createElement('canvas'); m.width = W; m.height = H;
+      const mc = m.getContext('2d'), my0 = L.mercY(g.north), my1 = L.mercY(g.south);
+      mc.fillStyle = '#000'; mc.beginPath();
+      S.distGeo.features.forEach(f => L.polygonsOf(f.geometry).forEach(poly => poly.forEach(ring => {
+        ring.forEach((p, i) => {
+          const x = (p[0] - g.west) / (g.east - g.west) * W, y = (my0 - L.mercY(p[1])) / (my0 - my1) * H;
+          if (i) mc.lineTo(x, y); else mc.moveTo(x, y);
+        });
+        mc.closePath();
+      })));
+      mc.fill('evenodd');
+      ctx.globalCompositeOperation = 'destination-in'; ctx.drawImage(m, 0, 0); ctx.globalCompositeOperation = 'source-over';
+    }
+    S.surfaceUrl = cv.toDataURL('image/png');
+    return S.surfaceUrl;
+  }
+
+  function surfaceCoords() {
+    const g = S.surface; return [[g.west, g.north], [g.east, g.north], [g.east, g.south], [g.west, g.south]];
+  }
+
+  function addSurfaceLayer() {
+    const map = S.map;
+    if (!S.surface) return;
+    let url = null;
+    try { url = surfaceDataUrl(); } catch (e) { url = null; }
+    if (!url) return;
+    if (!map.getSource('surface')) map.addSource('surface', { type: 'image', url, coordinates: surfaceCoords() });
+    if (!map.getLayer('surface-raster')) map.addLayer({ id: 'surface-raster', type: 'raster', source: 'surface', paint: { 'raster-opacity': 0.82, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } }, 'cone-fill');
+  }
+
+  function districtCollection() {
+    if (!S.distGeo || !S.distStats) return { type: 'FeatureCollection', features: [] };
+    const byId = {}; S.distStats.districts.forEach(d => { byId[d.id] = d; });
+    return { type: 'FeatureCollection', features: S.distGeo.features.map(f => {
+      const d = byId[f.properties.id] || {};
+      return { type: 'Feature', geometry: f.geometry, properties: {
+        id: f.properties.id, name: f.properties.name, pop: d.pop || f.properties.pop || 0, aqi: L.isNum(d.aqi) ? d.aqi : -1,
+        pm25: L.isNum(d.pm25) ? d.pm25 : -1, exposed: d.exposed || 0, low: d.low_conf > 0.5 ? 1 : 0,
+        col: L.isNum(d.aqi) ? L.aqiColor(d.aqi) : '#808890' } };
+    }) };
+  }
+
+  function syncSurface() {
+    if (!S.mapReady) return;
+    const map = S.map;
+    if (S.surface) {
+      let url = null;
+      try { url = surfaceDataUrl(); } catch (e) { url = null; }
+      const src = map.getSource('surface');
+      if (url && src && src.updateImage) src.updateImage({ url, coordinates: surfaceCoords() });
+      else if (url && !src) addSurfaceLayer();
+    }
+    const ds = map.getSource('districts'); if (ds) ds.setData(districtCollection());
+    const has = !!S.surface, hasD = !!(S.distStats && S.distGeo);
+    const chip = n => $('.chip[data-layer="' + n + '"]');
+    if (chip('surface')) chip('surface').hidden = !has;
+    if (chip('districts')) chip('districts').hidden = !hasD;
+    applyLayerVisibility();
+  }
+
+  function showDistrictPopup(f, lngLat) {
+    const p = f.properties, aqi = +p.aqi;
+    const html = '<div class="pop"><b>' + esc(p.name) + '</b>' +
+      (aqi >= 0 ? '<span class="aq" style="background:' + L.aqiColor(aqi) + ';color:' + L.aqiTextColor(aqi) + '">' + fmt(aqi) + '</span><span class="num">PM2.5 ' + fmt(+p.pm25, 1) + ' µg/m³</span>' : '') +
+      '<small>' + esc(t('ex_pop')) + ': ' + fmtBig(+p.pop) + ' · ' + esc(t('ex_exposed')) + ': ' + fmtBig(+p.exposed) + '</small>' +
+      (+p.low ? '<small>' + esc(t('ex_dist_lowconf')) + '</small>' : '') + '</div>';
+    new maplibregl.Popup({ closeButton: false, offset: 6, maxWidth: '260px' }).setLngLat(lngLat).setHTML(html).addTo(S.map);
+  }
+
+  function fmtBig(n) {
+    if (!L.isNum(n)) return '–';
+    const v = Math.abs(n);
+    const f = (x, u) => x.toFixed(x >= 10 ? 0 : 1).replace(/\.0$/, '') + u;
+    return v >= 1e6 ? f(n / 1e6, ' M') : v >= 1e3 ? f(n / 1e3, ' K') : String(Math.round(n));
+  }
+
   function syncMapData() {
     if (!S.mapReady || !S.latest) return;
+    syncSurface();
     const map = S.map, fc = f => ({ type: 'FeatureCollection', features: f });
     const pt = (lon, lat, props) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: props || {} });
     const now = Date.now();
@@ -203,6 +304,7 @@
   function dimSensors() {
     if (!S.mapReady || !S.map.getLayer('stations') || !S.timeline) return;
     S.map.setPaintProperty('stations', 'circle-opacity', S.tIdx === S.timeline.nowIdx ? 0.92 : 0.22);
+    if (S.map.getLayer('surface-raster')) S.map.setPaintProperty('surface-raster', 'raster-opacity', S.tIdx === S.timeline.nowIdx ? 0.82 : 0.25);
   }
 
   function updateCone() {
@@ -220,6 +322,8 @@
     if (!S.mapReady) return;
     const set = (ids, on) => ids.forEach(id => { if (S.map.getLayer(id)) S.map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); });
     set(['stations'], S.layers.sensors);
+    set(['surface-raster'], S.layers.surface);
+    set(['districts-fill', 'districts-line'], S.layers.districts);
     set(['fires-glow', 'fires'], S.layers.fires);
     set(['wind'], S.layers.wind);
     set(['cone-fill', 'cone-line', 'cone-fires'], S.layers.cone);
@@ -299,7 +403,7 @@
 
   /* ---------- panel rendering ---------- */
   function renderAll() {
-    renderHead(); renderNow(); renderSmog(); renderRank(); renderTrendTitles();
+    renderHead(); renderNow(); renderSmog(); renderRank(); renderExpo(); renderTrendTitles();
     paintCities(); updateTimebarText(); renderCharts(); updateCone();
   }
 
@@ -476,6 +580,28 @@
     $('#rkList').innerHTML = html || '<li class="note" style="padding:10px">' + esc(t('rk_none')) + '</li>';
   }
 
+  /* ---------- exposure tab ---------- */
+  function renderExpo() {
+    const el = $('#paneExpo'), ex = L.exposureSummary(S.distStats);
+    if (!ex) { el.innerHTML = '<div class="card"><p>' + esc(t('ex_none')) + '</p></div>'; return; }
+    const st = S.distStats, pct = Math.round(ex.share * 100);
+    const bandsHtml = L.BANDS.map((b, i) => {
+      const n = ex.bands[i] || 0, w = ex.covered ? (n / ex.covered * 100) : 0;
+      return '<div class="ex-row"><i style="background:' + b.color + '"></i><span class="nm">' + esc(t('cat_' + b.key)) + '</span>' +
+        '<span class="bar"><b style="width:' + w.toFixed(1) + '%;background:' + b.color + '"></b></span><span class="num v">' + fmtBig(n) + '</span></div>';
+    }).join('');
+    const top = L.topExposed(st, 10).map((d, i) =>
+      '<li class="ex-d" data-id="' + d.id + '"><span class="n num">' + (i + 1) + '</span><span class="nm">' + esc(d.name) + (d.low_conf > 0.5 ? ' <small>*</small>' : '') + '</span>' +
+      '<span class="num pm">' + fmtBig(d.exposed) + '</span><span class="a num" style="background:' + L.aqiColor(d.aqi) + ';color:' + L.aqiTextColor(d.aqi) + '">' + fmt(d.aqi) + '</span></li>').join('');
+    const cv = st.cv && L.isNum(st.cv.rmse) ? '<p class="note">' + esc(t('ex_cv', { rmse: fmt(st.cv.rmse, 1), n: st.cv.n })) + '</p>' : '';
+    el.innerHTML =
+      '<div class="card ex-hero"><h3>' + esc(t('ex_title')) + '</h3><div class="big num" style="color:' + L.aqiColor(ex.share > 0.5 ? 220 : ex.share > 0.15 ? 160 : 60) + '">' + fmtBig(ex.unhealthy) + '</div>' +
+      '<p>' + esc(t('ex_now')) + '<br>' + esc(t('ex_of', { t: fmtBig(ex.covered) })) + ' (' + pct + '%)</p></div>' +
+      '<h2>' + esc(t('ex_bands')) + '</h2><div class="ex-bands">' + bandsHtml + '</div>' +
+      '<h2>' + esc(t('ex_top')) + '</h2><ul class="rk-list ex-list">' + top + '</ul>' +
+      '<div class="card"><h3>' + esc(t('ex_method')) + '</h3><p>' + esc(t('ex_method_txt')) + '</p>' + cv + '<p class="note">' + esc(t('ex_lowconf')) + '</p></div>';
+  }
+
   /* ---------- charts ---------- */
   function ensureCharts() {
     if (!window.echarts) return false;
@@ -649,6 +775,14 @@
       const row = e.target.closest('.rk-row'); if (!row) return;
       select(row.dataset.city, { fly: true });
       if (isMobile()) setSheet(sheetSnaps()[1]);
+    });
+    $('#paneExpo').addEventListener('click', e => {
+      const row = e.target.closest('.ex-d'); if (!row || !S.distGeo) return;
+      const f = S.distGeo.features.find(x => String(x.properties.id) === row.dataset.id), bb = f && L.geometryBBox(f.geometry);
+      if (!bb || !S.map) return;
+      if (!S.layers.districts) { S.layers.districts = true; applyLayerVisibility(); }
+      S.map.fitBounds([[bb[0], bb[1]], [bb[2], bb[3]]], { padding: mapPadding(), maxZoom: 9, duration: 700 });
+      if (isMobile()) setSheet(sheetSnaps()[0]);
     });
     $('#paneRank').addEventListener('input', e => { if (e.target.id === 'rkSearch') { S.rkFilter = e.target.value; renderRankList(); } });
 

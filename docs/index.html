@@ -54,6 +54,8 @@
     <button class="chip on" data-layer="sensors" type="button"><i class="dot" style="--d:#5aa9ff"></i><span><span data-i18n="ly_sensors">Sensors</span> <small id="sensorCount"></small></span></button>
     <button class="chip on" data-layer="fires" type="button"><i class="dot" style="--d:#ff6a2b"></i><span data-i18n="ly_fires">Fires</span></button>
     <button class="chip on" data-layer="wind" type="button"><i class="dot arrow" style="--d:#9fb0c0"></i><span data-i18n="ly_wind">Wind</span></button>
+    <button class="chip" data-layer="surface" type="button"><i class="dot" style="--d:#f28c28"></i><span data-i18n="ly_surface">PM2.5 map</span></button>
+    <button class="chip" data-layer="districts" type="button"><i class="dot" style="--d:#b07cd8"></i><span data-i18n="ly_districts">Districts</span></button>
     <button class="chip" data-layer="cone" type="button"><i class="dot wedge" style="--d:#ff7a1a"></i><span data-i18n="ly_cone">Smoke sector</span></button>
   </nav>
 
@@ -71,6 +73,7 @@
       <button class="tab" role="tab" data-tab="smog" type="button" data-i18n="tab_smog">Smog</button>
       <button class="tab" role="tab" data-tab="trends" type="button" data-i18n="tab_trends">Trends</button>
       <button class="tab" role="tab" data-tab="rank" type="button" data-i18n="tab_rank">Ranking</button>
+      <button class="tab" role="tab" data-tab="expo" type="button" data-i18n="tab_expo">Exposure</button>
     </div>
     <div class="pbody" id="pbody">
       <section class="pane on" data-pane="now" id="paneNow"></section>
@@ -82,6 +85,7 @@
         <div id="heatChart" class="chart tall"></div>
       </section>
       <section class="pane" data-pane="rank" id="paneRank"></section>
+      <section class="pane" data-pane="expo" id="paneExpo"></section>
     </div>
   </aside>
 
